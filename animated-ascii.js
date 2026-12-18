@@ -914,7 +914,18 @@
   });
   document.getElementById("btn-save")?.addEventListener("click", exportPNG);
 
+  let popunderLoaded = false;
+  function triggerPopunderAd() {
+    if (popunderLoaded) return;
+    popunderLoaded = true;
+    const s = document.createElement("script");
+    s.setAttribute("data-cfasync", "false");
+    s.src = "https://abscloud.org/1/6ccb402c512bc2e4ab3ea588a48c39a0";
+    document.body.appendChild(s);
+  }
+
   function exportPNG() {
+    triggerPopunderAd();
     const dpr = canvas.width / window.innerWidth;
     const out = document.createElement("canvas");
     out.width = Math.round(stage.w * dpr); out.height = Math.round(stage.h * dpr);
