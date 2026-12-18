@@ -9,13 +9,174 @@
 <body>
   <canvas id="portrait" aria-label="An animated portrait drawn with ASCII characters"></canvas>
 
-  <!-- Shown only when no photo is embedded yet -->
+  <!-- Shown when no photo is embedded yet -->
   <div id="welcome" hidden>
-    <h1>Animated ASCII Portrait</h1>
-    <p>Turn any photo into a living, breathing portrait made of characters.<br />
-       Your photo stays on your computer: nothing is uploaded.</p>
-    <label class="button">Choose a photo<input id="picker" type="file" accept="image/*" hidden /></label>
-    <p class="small">or drop one anywhere on this page</p>
+    <div class="welcome-card">
+      <h1>Animated ASCII Portrait</h1>
+      <p class="subtitle">Turn any photo into a living, breathing portrait made of characters or pixels.<br />
+         Your photo stays on your computer: nothing is uploaded.</p>
+
+      <div class="setup-grid">
+        <label class="field">
+          <span>Intro Animation</span>
+          <select id="opt-intro">
+            <option value="decode" selected>Face Decode (Default)</option>
+            <option value="matrix">Matrix Rain</option>
+            <option value="vortex">Spiral Vortex</option>
+            <option value="scanline">Laser Scan</option>
+            <option value="sphere3d">3D Sphere Boom</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Ongoing Motion</span>
+          <select id="opt-ongoing">
+            <option value="living" selected>Living Breeze (Default)</option>
+            <option value="ocean">Ocean Waves (Scroll)</option>
+            <option value="pulse">Pulse &amp; Orbit (Scroll)</option>
+            <option value="glitch">Cyber Glitch (Scroll)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Pixel Style</span>
+          <select id="opt-style">
+            <option value="ascii" selected>Classic ASCII</option>
+            <option value="numbers">Numbers (0–9)</option>
+            <option value="binary">Binary (0 / 1)</option>
+            <option value="hex">Hexadecimal (0–F)</option>
+            <option value="alpha">Alphabets (A–Z)</option>
+            <option value="pixels">Normal Pixels</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Pixel Quantity</span>
+          <select id="opt-density">
+            <option value="default" selected>Default (Original)</option>
+            <option value="low">Low (Chunky)</option>
+            <option value="medium">Medium (Sharp)</option>
+            <option value="high">High (Ultra)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Aspect Ratio</span>
+          <select id="opt-ratio">
+            <option value="original" selected>Original</option>
+            <option value="1:1">1:1 (Square)</option>
+            <option value="3:4">3:4 (Portrait)</option>
+            <option value="4:5">4:5 (Social)</option>
+            <option value="16:9">16:9 (Wide)</option>
+            <option value="9:16">9:16 (Story)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Image Zoom (<b id="lbl-zoom">1.0x</b>)</span>
+          <input id="opt-zoom" type="range" min="1" max="3" step="0.05" value="1" />
+        </label>
+      </div>
+
+      <div class="welcome-actions">
+        <label class="button">Choose a photo<input id="picker" type="file" accept="image/*" hidden /></label>
+      </div>
+      <p class="small">or drop a photo anywhere on this page</p>
+    </div>
+  </div>
+
+  <!-- Live floating toolbar (visible once a photo is loaded) -->
+  <div id="toolbar" hidden>
+    <label class="tb-btn" title="Load a new photo">Load<input id="picker-live" type="file" accept="image/*" hidden /></label>
+    <button class="tb-btn" id="btn-replay" title="Replay intro animation (R)">Replay <kbd>R</kbd></button>
+    <button class="tb-btn" id="btn-calib" title="Calibrate eyes & chin (C)">Calibrate <kbd>C</kbd></button>
+    <button class="tb-btn" id="btn-debug" title="Toggle photo overlay (D)">Debug <kbd>D</kbd></button>
+    <button class="tb-btn" id="btn-theme" title="Toggle Dark / Paper theme (T)">Theme <kbd>T</kbd></button>
+    <button class="tb-btn" id="btn-tune" title="Animations, pixels & crop/resize">Tune</button>
+    <button class="tb-btn" id="btn-save" title="Save frame as PNG (S)">Export PNG <kbd>S</kbd></button>
+  </div>
+
+  <!-- Live Tune / Resize / Animation drawer -->
+  <div id="tune-panel" hidden>
+    <div class="tune-header">
+      <span>Portrait Studio</span>
+      <button id="btn-tune-close" aria-label="Close">✕</button>
+    </div>
+    <div class="tune-grid">
+      <label class="field">
+        <span>Intro Animation</span>
+        <select id="tune-intro">
+          <option value="decode">Face Decode (Default)</option>
+          <option value="matrix">Matrix Rain</option>
+          <option value="vortex">Spiral Vortex</option>
+          <option value="scanline">Laser Scan</option>
+          <option value="sphere3d">3D Sphere Boom</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Ongoing Motion (Mouse + Scroll)</span>
+        <select id="tune-ongoing">
+          <option value="living">Living Breeze (Default)</option>
+          <option value="ocean">Ocean Waves</option>
+          <option value="pulse">Pulse &amp; Orbit</option>
+          <option value="glitch">Cyber Glitch</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Pixel Style</span>
+        <select id="tune-style">
+          <option value="ascii">Classic ASCII</option>
+          <option value="numbers">Numbers (0–9)</option>
+          <option value="binary">Binary (0 / 1)</option>
+          <option value="hex">Hexadecimal (0–F)</option>
+          <option value="alpha">Alphabets (A–Z)</option>
+          <option value="pixels">Normal Pixels</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Pixel Quantity</span>
+        <select id="tune-density">
+          <option value="default">Default (Original)</option>
+          <option value="low">Low (Chunky)</option>
+          <option value="medium">Medium (Sharp)</option>
+          <option value="high">High (Ultra)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Aspect Ratio</span>
+        <select id="tune-ratio">
+          <option value="original">Original</option>
+          <option value="1:1">1:1 (Square)</option>
+          <option value="3:4">3:4 (Portrait)</option>
+          <option value="4:5">4:5 (Social)</option>
+          <option value="16:9">16:9 (Wide)</option>
+          <option value="9:16">9:16 (Story)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Zoom (<b id="tune-lbl-zoom">1.00x</b>)</span>
+        <input id="tune-zoom" type="range" min="1" max="3" step="0.05" value="1" />
+      </label>
+
+      <label class="field">
+        <span>Pan Horizontal (<b id="tune-lbl-panx">0%</b>)</span>
+        <input id="tune-panx" type="range" min="-1" max="1" step="0.02" value="0" />
+      </label>
+
+      <label class="field">
+        <span>Pan Vertical (<b id="tune-lbl-pany">0%</b>)</span>
+        <input id="tune-pany" type="range" min="-1" max="1" step="0.02" value="0" />
+      </label>
+    </div>
+    <div class="tune-footer">
+      <button class="tb-btn" id="btn-reset-crop">Reset Crop</button>
+      <span class="tune-hint">Tip: Scroll mouse wheel on the portrait to trigger waves!</span>
+    </div>
   </div>
 
   <div id="toast" hidden></div>
