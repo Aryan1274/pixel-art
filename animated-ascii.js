@@ -117,7 +117,7 @@
 
   // ---------- Layout: the portrait framed inside the window ----------
   function build() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = window.innerWidth, H = window.innerHeight;
     canvas.width = W * dpr; canvas.height = H * dpr;
     canvas.style.width = W + "px"; canvas.style.height = H + "px";
@@ -128,8 +128,9 @@
     const crop = getCropRect(image);
     const imgAspect = crop.sw / crop.sh;
     const density = DENSITY_PRESETS[opts.density] || DENSITY_PRESETS.default;
-    const portraitH = W >= H ? stage.h * (imgAspect > 1 ? 1.0 : 1.08) : Math.min(stage.h * 0.9, (stage.w * 0.96) / imgAspect);
-    rows = clamp(Math.round(portraitH / density.charSize), 40, density.maxRows);
+    const portraitH = W >= H ? stage.h * (imgAspect > 1 ? 1.0 : 1.08) : Math.min(stage.h * 0.88, (stage.w * 0.96) / imgAspect);
+    const minRows = W < H && imgAspect > 1.2 ? 48 : 40;
+    rows = clamp(Math.round(portraitH / density.charSize), minRows, density.maxRows);
     cols = Math.max(20, Math.round((rows * imgAspect) / CHAR_ASPECT));
     cellH = portraitH / rows; cellW = cellH * CHAR_ASPECT;
     offsetX = stage.x + (stage.w - cols * cellW) / 2;
@@ -249,7 +250,11 @@
     const lo = tonePool[Math.floor(tonePool.length * 0.04)] || 0, hi = tonePool[Math.floor(tonePool.length * 0.96)] || 1;
     for (const k of cells) if (!k.hand) k.lum = clamp((k.lum - lo) / (hi - lo || 1), 0, 1);
 
-    const FEATHER = Math.round(60 / cellH);
+    const FEATHER = clamp(
+      Math.min(Math.round(48 / cellH), Math.floor(Math.min(cols, rows) * 0.12)),
+      2,
+      14
+    );
     const dist = new Float32Array(cols * rows).fill(FEATHER);
     const queue = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -371,10 +376,10 @@
       }
 
       const grey = (R + G + B) / 3;
-      const sat = 1.45 * (1 - 0.5 * smooth(0.75, 1, ink));
+      const sat = 1.55 * (1 - 0.45 * smooth(0.78, 1, ink));
       let r = grey + (R - grey) * sat, g = grey + (G - grey) * sat, b = grey + (B - grey) * sat;
       const m = Math.max(r, g, b, 1);
-      const value = theme === "dark" ? 55 + ink * 200 : 215 - ink * 200;
+      const value = theme === "dark" ? 70 + ink * 185 : 215 - ink * 200;
       r = clamp((r / m) * value, 0, 255) | 0; g = clamp((g / m) * value, 0, 255) | 0; b = clamp((b / m) * value, 0, 255) | 0;
       cell.color = `rgb(${r},${g},${b})`;
     }
