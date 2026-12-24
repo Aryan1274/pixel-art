@@ -117,12 +117,14 @@
 
   // ---------- Layout: the portrait framed inside the window ----------
   function build() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const W = window.innerWidth, H = window.innerHeight;
     canvas.width = W * dpr; canvas.height = H * dpr;
     canvas.style.width = W + "px"; canvas.style.height = H + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     stage = { x: 0, y: 0, w: W, h: H };
+    bgCache.lastT = -1;
+    vigCache.w = 0;
     if (!image) return;
 
     const crop = getCropRect(image);
@@ -238,10 +240,17 @@
     bg.h = cellH * 2; bg.w = bg.h * CHAR_ASPECT;
     bg.cols = Math.ceil(stage.w / bg.w); bg.rows = Math.ceil(stage.h / bg.h);
     bg.skip = new Uint8Array(bg.cols * bg.rows);
-    for (let r = 0; r < bg.rows; r++) for (let c = 0; c < bg.cols; c++) {
-      const gc = Math.floor((stage.x + (c + 0.5) * bg.w - offsetX) / cellW);
-      const gr = Math.floor((stage.y + (r + 0.5) * bg.h - offsetY) / cellH);
-      if (grid[gr] && grid[gr][gc]) bg.skip[r * bg.cols + c] = 1;
+    bg.beam = new Float32Array(bg.cols * bg.rows);
+    for (let r = 0; r < bg.rows; r++) {
+      const w = r / bg.rows;
+      for (let c = 0; c < bg.cols; c++) {
+        const idx = r * bg.cols + c;
+        const gc = Math.floor((stage.x + (c + 0.5) * bg.w - offsetX) / cellW);
+        const gr = Math.floor((stage.y + (r + 0.5) * bg.h - offsetY) / cellH);
+        if (grid[gr] && grid[gr][gc]) bg.skip[idx] = 1;
+        const u = c / bg.cols;
+        bg.beam[idx] = 0.35 + Math.exp(-Math.pow((u - 0.15 - w * 0.55) * 4.2, 2)) * (1 - w * 0.5) * 0.9;
+      }
     }
 
     // Face-region tone stretch so bright backgrounds don't darken facial features
@@ -490,7 +499,7 @@
 
     ctx.font = `900 ${cellH * 1.14}px ${FONT}`;
     ctx.textBaseline = "top";
-    let lastStyle = "";
+    let lastColor = "", lastAlpha = -1;
     const glowing = [];
     const scanRow = (t / (REVEAL_SECONDS * 0.78)) * rows;
     const glitchRowSeed = Math.floor(t * 14);
@@ -673,9 +682,10 @@
       if (p >= 1 && hash(cell.c, cell.r, Math.floor(t * 4)) > 0.996) glow = Math.max(glow, 0.6);
 
       if (ch === " ") continue;
-      if (color + alpha !== lastStyle) {
-        ctx.fillStyle = color; ctx.globalAlpha = alpha; lastStyle = color + alpha;
-      }
+      const qa = ((alpha * 20 + 0.5) | 0) * 0.05;
+      if (qa <= 0) continue;
+      if (color !== lastColor) { ctx.fillStyle = color; lastColor = color; }
+      if (qa !== lastAlpha) { ctx.globalAlpha = qa; lastAlpha = qa; }
       if (isPixelMode) {
         ctx.fillRect(x, y, cellW * 0.92, cellH * 0.92);
         if (glow > 0.03) glowing.push("█", x, y, glow * cell.fade);
@@ -723,31 +733,53 @@
     ctx.restore();
   }
 
+  const bgCache = { canvas: document.createElement("canvas"), lastT: -1, dark: null };
+  bgCache.ctx = bgCache.canvas.getContext("2d");
+
   function drawBackdrop(t, motion, dark) {
     const S = stage;
-    ctx.font = `${bg.h * 0.95}px ${FONT}`;
-    ctx.textBaseline = "top";
-    ctx.fillStyle = dark ? "rgb(200,200,200)" : "rgb(90,90,90)";
-    const tm = t * motion;
-    const fade = smooth(0, 1.5, t);
-    for (let r = 0; r < bg.rows; r++) {
-      for (let c = 0; c < bg.cols; c++) {
-        if (bg.skip[r * bg.cols + c]) continue;
-        const n = Math.sin(c * 0.09 + tm * 0.35) + Math.sin(r * 0.15 - tm * 0.25 + c * 0.03) +
-                  Math.sin((c + r) * 0.05 + tm * 0.2);
-        const v = (n + 3) / 6;
-        const u = c / bg.cols, w = r / bg.rows;
-        const beam = Math.exp(-Math.pow((u - 0.15 - w * 0.55) * 4.2, 2)) * (1 - w * 0.5);
-        const level = v * (0.35 + beam * 0.9);
-        if (level < 0.26) continue;
-        ctx.globalAlpha = fade * clamp((level - 0.26) * (dark ? 0.9 : 0.6), 0, 0.45);
-        ctx.fillText(BG_RAMP[clamp(Math.floor(level * BG_RAMP.length), 1, BG_RAMP.length - 1)], S.x + c * bg.w, S.y + r * bg.h);
-      }
+    const mobile = S.w < 768;
+    const refreshInterval = mobile ? 0.08 : 0.04;
+    if (bgCache.canvas.width !== S.w || bgCache.canvas.height !== S.h) {
+      bgCache.canvas.width = Math.max(1, S.w);
+      bgCache.canvas.height = Math.max(1, S.h);
+      bgCache.lastT = -1;
     }
-    ctx.globalAlpha = 1;
+
+    if (bgCache.lastT < 0 || bgCache.dark !== dark || Math.abs(t - bgCache.lastT) >= refreshInterval) {
+      bgCache.lastT = t;
+      bgCache.dark = dark;
+      const bctx2 = bgCache.ctx;
+      bctx2.clearRect(0, 0, S.w, S.h);
+      bctx2.font = `${bg.h * 0.95}px ${FONT}`;
+      bctx2.textBaseline = "top";
+      bctx2.fillStyle = dark ? "rgb(200,200,200)" : "rgb(90,90,90)";
+      const tm = t * motion;
+      const fade = smooth(0, 1.5, t);
+      let lastA = -1;
+      for (let r = 0; r < bg.rows; r++) {
+        for (let c = 0; c < bg.cols; c++) {
+          const idx = r * bg.cols + c;
+          if (bg.skip[idx]) continue;
+          const n = Math.sin(c * 0.09 + tm * 0.35) + Math.sin(r * 0.15 - tm * 0.25 + c * 0.03) +
+                    Math.sin((c + r) * 0.05 + tm * 0.2);
+          const level = ((n + 3) / 6) * bg.beam[idx];
+          if (level < 0.26) continue;
+          const a = ((fade * clamp((level - 0.26) * (dark ? 0.9 : 0.6), 0, 0.45) * 20 + 0.5) | 0) * 0.05;
+          if (a <= 0) continue;
+          if (a !== lastA) { bctx2.globalAlpha = a; lastA = a; }
+          bctx2.fillText(BG_RAMP[clamp(Math.floor(level * BG_RAMP.length), 1, BG_RAMP.length - 1)], c * bg.w, r * bg.h);
+        }
+      }
+      bctx2.globalAlpha = 1;
+    }
+
+    ctx.drawImage(bgCache.canvas, S.x, S.y);
 
     ctx.fillStyle = dark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.2)";
-    for (const d of dust) {
+    const dustCount = mobile ? 45 : dust.length;
+    for (let i = 0; i < dustCount; i++) {
+      const d = dust[i];
       const x = S.x + ((d.x + t * 0.004 * d.s) % 1) * S.w;
       const y = S.y + ((d.y - t * 0.006 * d.s + 1) % 1) * S.h + Math.sin(t * 0.5 + d.p) * 8;
       ctx.fillRect(x, y, d.s * 1.8, d.s * 1.8);
@@ -756,32 +788,49 @@
 
   const bloom = document.createElement("canvas");
   const bctx = bloom.getContext("2d");
+  const bloom2 = document.createElement("canvas");
+  const bctx2 = bloom2.getContext("2d");
   function drawBloom(W, H) {
-    const bw = Math.ceil(W / 3), bh = Math.ceil(H / 3);
+    // Fast 2-pass bilinear downscale + upscale glow (no expensive ctx.filter blur on mobile)
+    const bw = Math.max(2, Math.ceil(W / 4)), bh = Math.max(2, Math.ceil(H / 4));
+    const bw2 = Math.max(2, Math.ceil(bw / 2)), bh2 = Math.max(2, Math.ceil(bh / 2));
     if (bloom.width !== bw || bloom.height !== bh) { bloom.width = bw; bloom.height = bh; }
-    bctx.drawImage(canvas, 0, 0, bloom.width, bloom.height);
+    if (bloom2.width !== bw2 || bloom2.height !== bh2) { bloom2.width = bw2; bloom2.height = bh2; }
+    bctx.clearRect(0, 0, bw, bh);
+    bctx.drawImage(canvas, 0, 0, bw, bh);
+    bctx2.clearRect(0, 0, bw2, bh2);
+    bctx2.drawImage(bloom, 0, 0, bw2, bh2);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 0.48;
-    ctx.filter = "blur(5px)";
-    ctx.drawImage(bloom, 0, 0, W, H);
+    ctx.globalAlpha = 0.52;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(bloom2, 0, 0, W, H);
     ctx.restore();
   }
 
+  const vigCache = { w: 0, h: 0, dark: null, grad: null };
   function drawLens(t, dark) {
-    const S = stage, cx = S.x + S.w / 2, cy = S.y + S.h / 2;
-    const r0 = Math.min(S.w, S.h) * 0.42;
-    const r1 = Math.hypot(S.w, S.h) * 0.58;
-    const vig = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
-    vig.addColorStop(0, "rgba(0,0,0,0)");
-    vig.addColorStop(1, dark ? "rgba(0,0,0,0.55)" : "rgba(0,0,0,0.2)");
-    ctx.fillStyle = vig;
+    const S = stage;
+    if (vigCache.w !== S.w || vigCache.h !== S.h || vigCache.dark !== dark) {
+      const cx = S.x + S.w / 2, cy = S.y + S.h / 2;
+      const r0 = Math.min(S.w, S.h) * 0.42;
+      const r1 = Math.hypot(S.w, S.h) * 0.58;
+      const vig = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
+      vig.addColorStop(0, "rgba(0,0,0,0)");
+      vig.addColorStop(1, dark ? "rgba(0,0,0,0.55)" : "rgba(0,0,0,0.2)");
+      vigCache.w = S.w; vigCache.h = S.h; vigCache.dark = dark; vigCache.grad = vig;
+    }
+    ctx.fillStyle = vigCache.grad;
     ctx.fillRect(S.x, S.y, S.w, S.h);
 
     if (grain) {
       ctx.save();
-      ctx.globalAlpha = dark ? 0.05 : 0.06;
-      ctx.globalCompositeOperation = "overlay";
+      if (S.w < 768) {
+        ctx.globalAlpha = 0.03;
+      } else {
+        ctx.globalAlpha = dark ? 0.05 : 0.06;
+        ctx.globalCompositeOperation = "overlay";
+      }
       ctx.translate(Math.random() * 160, Math.random() * 160);
       ctx.fillStyle = grain;
       ctx.fillRect(S.x - 160, S.y - 160, S.w + 160, S.h + 160);
